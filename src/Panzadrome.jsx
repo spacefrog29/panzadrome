@@ -11,8 +11,8 @@ import {
   TILE, COLS, ROWS, SCREEN_W, SCREEN_H, MAP_SIZE, HUD_HEIGHT,
   PLAYER_SPEED, ROTATION_SPEED, ENEMY_BULLET_SPEED, MAX_SHIELDS, MAX_POLYCRETE,
   T, WEAPONS, C, SFX,
-  generateMap,
-  isWalkableTiles, resolveCraters, resolveTanks, circlesCollide, createExplosion,
+  generateMap, countVents,
+  isWalkableTiles, moveWithSliding, resolveCraters, resolveTanks, circlesCollide, createExplosion,
   getTerrainSpeedMultiplier, blocksBullets, canCrater,
 } from "./engine/index.js";
 
@@ -31,7 +31,7 @@ export default function Panzadrome() {
   // --- INIT ---
   const initGame = useCallback((mode, seed) => {
     SFX.init();
-    let screens, totalVents = 8, startSX = 0, startSY = 0;
+    let screens, totalVents, startSX = 0, startSY = 0;
     const s = seed || Math.floor(Math.random() * 99999);
     if (mode === "campaign") {
       const mapData = loadOriginalMap();
@@ -41,6 +41,7 @@ export default function Panzadrome() {
       startSY = mapData.startY;
     } else {
       screens = generateMap(s);
+      totalVents = countVents(screens);
     }
     gameRef.current = {
       screens,
@@ -55,6 +56,7 @@ export default function Panzadrome() {
       shootCooldown: 0, screenTransition: 0, time: 0,
       gunEmplacements: {}, messageTimer: 0, message: "",
       shakeTimer: 0, invincibleTimer: 0, mapSeed: s, mapMode: mode || "skirmish",
+      ended: false,
     };
     setScore(0); setVentsDestroyed(0); setGameState("playing");
   }, []);
@@ -76,14 +78,16 @@ export default function Panzadrome() {
     const ctx = canvas.getContext("2d");
     let animId;
 
-    const loop = () => {
-      const g = gameRef.current; if (!g) return;
+    // One simulation step. Each step is 1/60 second of game time.
+    // All timers, cooldowns and speeds count steps.
+    // Returns false when the game must stop.
+    const update = (g) => {
       const keys = keysRef.current;
       g.time++;
 
       // Transition animation
-      if (g.screenTransition > 0) { g.screenTransition--; renderGame(ctx, g, canvas); animId = requestAnimationFrame(loop); return; }
-      if (keys["Escape"]) { keys["Escape"] = false; setGameState("title"); return; }
+      if (g.screenTransition > 0) { g.screenTransition--; return true; }
+      if (keys["Escape"]) { keys["Escape"] = false; setGameState("title"); return false; }
 
       // Timers
       if (g.shootCooldown > 0) g.shootCooldown--;
@@ -111,16 +115,12 @@ export default function Panzadrome() {
       if (keys["ArrowLeft"] || keys["KeyA"]) g.playerAngle -= ROTATION_SPEED;
       if (keys["ArrowRight"] || keys["KeyD"]) g.playerAngle += ROTATION_SPEED;
       if (keys["ArrowUp"] || keys["KeyW"]) {
-        const nx = g.playerX + Math.cos(g.playerAngle) * speed, ny = g.playerY + Math.sin(g.playerAngle) * speed;
-        if (isWalkableTiles(nx, ny, scr.grid)) { g.playerX = nx; g.playerY = ny; }
-        else if (isWalkableTiles(nx, g.playerY, scr.grid)) g.playerX = nx;
-        else if (isWalkableTiles(g.playerX, ny, scr.grid)) g.playerY = ny;
+        const moved = moveWithSliding(g.playerX, g.playerY, Math.cos(g.playerAngle) * speed, Math.sin(g.playerAngle) * speed, scr.grid);
+        g.playerX = moved.x; g.playerY = moved.y;
       }
       if (keys["ArrowDown"] || keys["KeyS"]) {
-        const nx = g.playerX - Math.cos(g.playerAngle) * speed * 0.6, ny = g.playerY - Math.sin(g.playerAngle) * speed * 0.6;
-        if (isWalkableTiles(nx, ny, scr.grid)) { g.playerX = nx; g.playerY = ny; }
-        else if (isWalkableTiles(nx, g.playerY, scr.grid)) g.playerX = nx;
-        else if (isWalkableTiles(g.playerX, ny, scr.grid)) g.playerY = ny;
+        const moved = moveWithSliding(g.playerX, g.playerY, -Math.cos(g.playerAngle) * speed * 0.6, -Math.sin(g.playerAngle) * speed * 0.6, scr.grid);
+        g.playerX = moved.x; g.playerY = moved.y;
       }
 
       // Crater + tank collision resolution
@@ -238,7 +238,8 @@ export default function Panzadrome() {
           if (t === T.VENT) { scr.grid[row][col] = T.EMPTY; g.ventsDestroyed++; g.score += 500; setVentsDestroyed(g.ventsDestroyed); setScore(g.score);
             g.particles.push(...createExplosion(col * TILE + TILE / 2, row * TILE + TILE / 2, C.vent, 20));
             g.message = `VENT DESTROYED! (${g.ventsDestroyed}/${g.totalVents})`; g.messageTimer = 150; g.shakeTimer = 12; SFX.play("ventDestroy");
-            if (g.ventsDestroyed >= g.totalVents) setGameState("win"); return false;
+            if (g.ventsDestroyed >= g.totalVents) { g.ended = true; setGameState("win"); }
+            return false;
           }
           if (t === T.GUN_EMPLACEMENT) { scr.grid[row][col] = T.EMPTY; g.score += 200; setScore(g.score); g.particles.push(...createExplosion(col * TILE + TILE / 2, row * TILE + TILE / 2, C.turret, 14)); SFX.play("explode"); return false; }
         }
@@ -268,7 +269,6 @@ export default function Panzadrome() {
         if (circlesCollide(b.x, b.y, 4, g.playerX, g.playerY, 10) && g.invincibleTimer <= 0) {
           g.shields -= 10; g.shakeTimer = 5; g.invincibleTimer = 15;
           g.particles.push(...createExplosion(g.playerX, g.playerY, C.shield, 8)); SFX.play("damage");
-          if (g.shields <= 0) { setGameState("gameover"); g.particles.push(...createExplosion(g.playerX, g.playerY, C.player, 25)); SFX.play("explode"); }
           return false;
         }
         return true;
@@ -286,10 +286,8 @@ export default function Panzadrome() {
         if (dist < 200) {
           en.state = "chase"; let df = atp - en.angle; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2;
           en.angle += Math.sign(df) * Math.min(Math.abs(df), 0.04);
-          const nx = en.x + Math.cos(en.angle) * enSpeed, ny = en.y + Math.sin(en.angle) * enSpeed;
-          if (isWalkableTiles(nx, ny, scr.grid, 10)) { en.x = nx; en.y = ny; }
-          else if (isWalkableTiles(nx, en.y, scr.grid, 10)) en.x = nx;
-          else if (isWalkableTiles(en.x, ny, scr.grid, 10)) en.y = ny;
+          const moved = moveWithSliding(en.x, en.y, Math.cos(en.angle) * enSpeed, Math.sin(en.angle) * enSpeed, scr.grid);
+          if (moved.x !== en.x || moved.y !== en.y) { en.x = moved.x; en.y = moved.y; }
           else { const alt = en.angle + (Math.random() < 0.5 ? 0.5 : -0.5); const ax = en.x + Math.cos(alt) * enSpeed, ay = en.y + Math.sin(alt) * enSpeed; if (isWalkableTiles(ax, ay, scr.grid, 10)) { en.x = ax; en.y = ay; en.angle = alt; } }
           en.shootCooldown--; if (en.shootCooldown <= 0 && dist < 180) {
             g.enemyBullets.push({ x: en.x + Math.cos(atp) * 14, y: en.y + Math.sin(atp) * 14, vx: Math.cos(atp) * ENEMY_BULLET_SPEED, vy: Math.sin(atp) * ENEMY_BULLET_SPEED, life: 40 });
@@ -326,7 +324,35 @@ export default function Panzadrome() {
       // Particles
       g.particles = g.particles.filter(p => { p.x += p.vx; p.y += p.vy; p.vx *= 0.95; p.vy *= 0.95; p.life--; return p.life > 0; });
 
+      // Shields gone, from any cause (bullet or mine)
+      if (g.shields <= 0 && !g.ended) {
+        g.shields = 0; g.ended = true;
+        g.particles.push(...createExplosion(g.playerX, g.playerY, C.player, 25)); SFX.play("explode");
+        setGameState("gameover");
+      }
+
       setScore(g.score);
+      return !g.ended;
+    };
+
+    // Fixed timestep: the game runs 60 steps per second on every monitor.
+    // The screen is drawn one time for each browser frame.
+    const STEP_MS = 1000 / 60, MAX_STEPS_PER_FRAME = 5;
+    let lastTime = performance.now(), accumulatedMs = 0;
+
+    const loop = (now) => {
+      const g = gameRef.current; if (!g) return;
+      let elapsedMs = Math.min(now - lastTime, 250); lastTime = now;
+      if (Math.abs(elapsedMs - STEP_MS) < 2) elapsedMs = STEP_MS; // 60 Hz monitor: exactly one step per frame
+      accumulatedMs += elapsedMs;
+
+      let steps = 0;
+      while (accumulatedMs >= STEP_MS && steps < MAX_STEPS_PER_FRAME) {
+        accumulatedMs -= STEP_MS; steps++;
+        if (!update(g)) return;
+      }
+      if (steps === MAX_STEPS_PER_FRAME) accumulatedMs = 0; // too far behind: drop the backlog
+
       renderGame(ctx, g, canvas);
       animId = requestAnimationFrame(loop);
     };
@@ -361,7 +387,7 @@ export default function Panzadrome() {
         });
         ctx.fillStyle = C.textDim; ctx.font = "11px monospace";
         ["WASD/Arrows \u2014 Move & Rotate", "SPACE \u2014 Fire", "1-3 / M \u2014 Switch Weapon", "P \u2014 Polycrete  N \u2014 Deploy Mine", "ESC \u2014 Return to menu"].forEach((l, i) => ctx.fillText(l, W / 2, 320 + i * 18));
-        ctx.fillStyle = C.vent; ctx.font = "bold 12px monospace"; ctx.fillText("DESTROY ALL 8 PLASMA VENTS TO LIBERATE THE ISLAND!", W / 2, 430);
+        ctx.fillStyle = C.vent; ctx.font = "bold 12px monospace"; ctx.fillText("DESTROY ALL PLASMA VENTS TO LIBERATE THE ISLAND!", W / 2, 430);
         ctx.fillStyle = C.textDim; ctx.font = "bold 10px monospace"; ctx.fillText("WEAPON SYSTEMS", W / 2, 458);
         Object.entries(WEAPONS).forEach(([k, w], i) => {
           const wx = W / 2 - 140 + i * 140;
@@ -375,7 +401,7 @@ export default function Panzadrome() {
         const g2 = gameRef.current; if (g2) renderGame(ctx, g2, canvas);
         ctx.fillStyle = "rgba(0,0,0,0.75)"; ctx.fillRect(0, 0, W, H); ctx.textAlign = "center";
         ctx.shadowColor = C.enemy; ctx.shadowBlur = 20; ctx.fillStyle = C.enemy; ctx.font = "bold 38px monospace"; ctx.fillText("TANK DESTROYED", W / 2, 160); ctx.shadowBlur = 0;
-        ctx.fillStyle = C.text; ctx.font = "16px monospace"; ctx.fillText(`FINAL SCORE: ${score}`, W / 2, 210); ctx.fillText(`VENTS: ${ventsDestroyed}/8`, W / 2, 238);
+        ctx.fillStyle = C.text; ctx.font = "16px monospace"; ctx.fillText(`FINAL SCORE: ${score}`, W / 2, 210); ctx.fillText(`VENTS: ${ventsDestroyed}/${g2?.totalVents ?? 0}`, W / 2, 238);
         ctx.fillStyle = C.textDim; ctx.font = "12px monospace"; ctx.fillText(`SEED: ${gameRef.current?.mapSeed}`, W / 2, 268);
         if (Math.sin(Date.now() * 0.005) > 0) { ctx.fillStyle = C.bullet; ctx.font = "bold 14px monospace"; ctx.fillText("SPACE:Retry  ESC:Menu", W / 2, H - 60); }
 

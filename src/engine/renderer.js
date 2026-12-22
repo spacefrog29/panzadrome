@@ -170,8 +170,15 @@ export function drawFloorAlt(ctx, tx, ty) {
   }
 }
 
-export function drawBridge(ctx, tx, ty) {
-  // Wooden bridge planks over water
+export function drawBridge(ctx, tx, ty, crossesEastWest = false) {
+  // Wooden bridge planks over water.
+  // Default: tanks cross north-south. crossesEastWest turns the bridge a quarter turn.
+  ctx.save();
+  if (crossesEastWest) {
+    ctx.translate(tx + TILE / 2, ty + TILE / 2);
+    ctx.rotate(Math.PI / 2);
+    ctx.translate(-(tx + TILE / 2), -(ty + TILE / 2));
+  }
   ctx.fillStyle = C.water;
   ctx.fillRect(tx, ty, TILE, TILE);
   ctx.fillStyle = C.bridge;
@@ -187,6 +194,7 @@ export function drawBridge(ctx, tx, ty) {
   ctx.fillStyle = C.bridgeRail;
   ctx.fillRect(tx + 1, ty, 3, TILE);
   ctx.fillRect(tx + TILE - 4, ty, 3, TILE);
+  ctx.restore();
 }
 
 // --- SCREEN-LEVEL DRAWING ---
@@ -328,7 +336,12 @@ export function renderGame(ctx, g, canvas) {
     else if (t === T.WATER_SHALLOW) { drawWater(ctx, tx, ty, g.time, false); }
     else if (t === T.RUBBLE) { drawRubble(ctx, tx, ty, tileRng); }
     else if (t === T.FLOOR_ALT) { drawFloorAlt(ctx, tx, ty); }
-    else if (t === T.BRIDGE) { drawBridge(ctx, tx, ty); }
+    else if (t === T.BRIDGE) {
+      // Water above or below means the river runs north-south, so the bridge runs east-west
+      const waterAbove = r > 0 && scr.grid[r - 1][c] === T.WATER;
+      const waterBelow = r < ROWS - 1 && scr.grid[r + 1][c] === T.WATER;
+      drawBridge(ctx, tx, ty, waterAbove || waterBelow);
+    }
     else if (t === T.VENT) drawVent(ctx, cx2, cy2, g.time);
     else if (t >= T.FACTORY_MORTAR && t <= T.FACTORY_RICOCHET) drawFactory(ctx, cx2, cy2, t);
     else if (t === T.GUN_EMPLACEMENT) {
