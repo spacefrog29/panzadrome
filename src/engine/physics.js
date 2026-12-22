@@ -14,6 +14,10 @@ const SLOW_TERRAIN = new Map([
   [T.RUBBLE, 0.6],
 ]);
 
+export function isImpassableTile(t) {
+  return IMPASSABLE.has(t);
+}
+
 export function circlesCollide(x1, y1, r1, x2, y2, r2) {
   const dx = x1 - x2, dy = y1 - y2;
   return dx * dx + dy * dy < (r1 + r2) * (r1 + r2);

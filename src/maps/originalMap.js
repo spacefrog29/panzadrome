@@ -18,8 +18,11 @@
 // '.' = empty, '#' = wall, 'V' = vent, 'G' = gun emplacement
 // 'M' = factory:mortar, 'N' = factory:mine, 'P' = factory:polycrete
 // 'S' = factory:shield, 'D' = factory:speed, 'R' = factory:ricochet
+// '~' = deep water, ',' = shallow water, ':' = rubble
+// 'H' = heavy wall, '+' = patterned floor, '=' = bridge
 const CHAR_MAP = {
   '.': 0, '#': 1, 'V': 2, 'M': 3, 'N': 4, 'P': 5, 'S': 6, 'D': 7, 'R': 8, 'G': 9,
+  '~': 10, ',': 11, ':': 12, 'H': 13, '+': 14, '=': 15,
 };
 
 function parseScreen(rows) {

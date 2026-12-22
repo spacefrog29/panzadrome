@@ -1,23 +1,9 @@
 // ============================================================
 // Convert existing originalMap.js data to editor JSON format
-// Run with: node convert-map-to-json.js > map.json
+// Run with: node editor/convert-map-to-json.mjs > map.json
 // ============================================================
 
-// We need to replicate the parseScreen logic and all the screen data
-// since we can't easily import ES modules from a script like this.
-// Instead, we'll read the file and eval the relevant parts.
-
-import { readFileSync } from 'fs';
-
-const CHAR_MAP = { '.': 0, '#': 1, 'V': 2, 'M': 3, 'N': 4, 'P': 5, 'S': 6, 'D': 7, 'R': 8, 'G': 9 };
-
-function parseScreen(rows) {
-  return rows.map(row => row.split('').map(ch => CHAR_MAP[ch] ?? 0));
-}
-
-// Rather than importing, we'll read the source file and extract the data
-// But for simplicity, let's just import it properly
-import { originalMap, ventScreens, getEnemyCount, playerStart } from './src/maps/originalMap.js';
+import { originalMap, getEnemyCount, playerStart } from '../src/maps/originalMap.js';
 
 const MAP_SIZE = 8;
 const ROWS = 14;

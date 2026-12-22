@@ -6,5 +6,5 @@
 export * from './constants.js';
 export * from './physics.js';
 export * from './renderer.js';
-export { generateMap, createEnemy, mulberry32 } from './mapGenerator.js';
+export { generateMap, createEnemy, createMine, countVents, mulberry32 } from './mapGenerator.js';
 export { default as SFX } from './sfx.js';

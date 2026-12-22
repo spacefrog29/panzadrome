@@ -49,10 +49,13 @@ export const T = {
 };
 
 // Weapon definitions — each has trade-offs
+// life = number of steps before the shot disappears. Infinity = the shot flies
+// until it hits a wall, a tank, or the screen edge. The mortar keeps a limit
+// because it must land to make its crater.
 export const WEAPONS = {
-  turret:   { name: "TURRET",   color: "#ffeb3b", damage: 1,   speed: BULLET_SPEED,       cooldown: 15, life: 35, desc: "Standard shot",        icon: "\u25CF" },
+  turret:   { name: "TURRET",   color: "#ffeb3b", damage: 1,   speed: BULLET_SPEED,       cooldown: 15, life: Infinity, desc: "Standard shot",        icon: "\u25CF" },
   mortar:   { name: "MORTAR",   color: "#ff7043", damage: 2,   speed: BULLET_SPEED * 0.8, cooldown: 25, life: 45, desc: "Heavy, creates craters", icon: "\u25C6" },
-  ricochet: { name: "RICOCHET", color: "#00e5ff", damage: 0.5, speed: BULLET_SPEED * 1.1, cooldown: 18, life: 60, maxBounces: 3, desc: "Bounces walls, \u00BD dmg", icon: "\u25C7" },
+  ricochet: { name: "RICOCHET", color: "#00e5ff", damage: 0.5, speed: BULLET_SPEED * 1.1, cooldown: 18, life: Infinity, maxBounces: 3, desc: "Bounces walls, \u00BD dmg", icon: "\u25C7" },
 };
 
 // Color palette
